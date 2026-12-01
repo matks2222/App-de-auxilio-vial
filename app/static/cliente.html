@@ -1,7 +1,7 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pedir ayuda</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
-<link rel="stylesheet" href="/static/estilo.css?v=15"></head><body>
+<link rel="stylesheet" href="/static/estilo.css?v=16"></head><body>
 <script>if (/[?&](lugar|lat|lon)=/.test(location.search)) document.body.setAttribute("data-sin-menu", "");   // quien llega desde un QR no ve enlaces de administración</script>
 <header><h1>Pedir ayuda</h1><a href="/">Inicio</a><a id="btnSesion" class="btn-sesion" href="/repartidor">Iniciar sesión</a></header>
 
@@ -20,6 +20,8 @@
     <input id="nombre" maxlength="40" autocomplete="given-name" placeholder="Nombre" style="font-size:18px">
     <label for="placa">Placa de tu auto</label>
     <input id="placa" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ej. ABC123D" style="text-transform:uppercase;font-size:20px;letter-spacing:2px;font-weight:bold">
+    <label for="telefono">Tu teléfono (solo lo verá el repartidor que acepte tu pedido)</label>
+    <input id="telefono" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="10 dígitos" style="font-size:20px">
     <label>Color de tu auto</label>
     <div class="chips" id="chipsColor"></div>
     <div class="sub" style="margin-top:6px">Así el repartidor sabe a quién busca y reconoce tu auto, y tú sabes quién llega. Solo lo escribes una vez en este teléfono.</div>
@@ -41,7 +43,7 @@
 <div class="pie">En una emergencia con riesgo para la vida, llama al 911.</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-<script src="/static/comun.js?v=15"></script>
+<script src="/static/comun.js?v=16"></script>
 <script>
 const mapa = crearMapa("mapa", CENTRO, 15);
 const $ = (id) => document.getElementById(id);
@@ -50,6 +52,7 @@ let servicio = null, litros = 5, combustible = "magna", otra = false, cotizacion
 let color = localStorage.getItem("auto_color") || "";
 $("placa").value = localStorage.getItem("auto_placa") || "";            // el auto y el nombre se recuerdan en este teléfono
 $("nombre").value = localStorage.getItem("cliente_nombre") || "";
+$("telefono").value = localStorage.getItem("cliente_telefono") || "";
 const nombreValido = () => $("nombre").value.trim().replace(/\s+/g, " ").length >= 2;
 const COLOR_HEX = { blanco: "#ffffff", negro: "#111111", gris: "#8a8a8a", plata: "#c4c7cc", rojo: "#d32f2f", azul: "#1e56c8", verde: "#2e7d32", amarillo: "#fbc02d",
   naranja: "#ef6c00", "café": "#6d4c41", vino: "#7b1e3a", otro: "linear-gradient(135deg,#d32f2f,#fbc02d,#1e56c8)" };
@@ -155,12 +158,13 @@ function mostrarError(t) { $("error").textContent = t; $("error").style.display 
 $("btnPedir").onclick = async () => {
   $("error").style.display = "none";
   if (!pos) { try { await pedirGPS(); } catch (e) { return mostrarError("Necesitamos tu ubicación: actívala en el celular o toca el mapa donde estás."); } }
+  if ($("telefono").value.replace(/\D/g, "").replace(/^(521?)(?=\d{10}$)/, "").length !== 10) return mostrarError("Escribe tu teléfono a 10 dígitos para que el repartidor pueda hablarte si hace falta.");
   $("btnPedir").disabled = true;
   try {
-    const cuerpo = { lat: pos.lat, lon: pos.lon, tipo: servicio, lugar: lugarQR, nombre: $("nombre").value, placa: $("placa").value, color };
+    const cuerpo = { lat: pos.lat, lon: pos.lon, tipo: servicio, lugar: lugarQR, nombre: $("nombre").value, placa: $("placa").value, color, telefono: $("telefono").value };
     if (servicio === "gasolina") { cuerpo.opcion = combustible; cuerpo.cantidad = litros; }
     const r = await api("/api/solicitudes", "POST", cuerpo);
-    sid = r.id; localStorage.setItem("sid", sid); localStorage.setItem("auto_placa", $("placa").value.toUpperCase()); localStorage.setItem("cliente_nombre", $("nombre").value.trim()); localStorage.setItem("auto_color", color); iniciar();
+    sid = r.id; localStorage.setItem("sid", sid); localStorage.setItem("auto_placa", $("placa").value.toUpperCase()); localStorage.setItem("cliente_nombre", $("nombre").value.trim()); localStorage.setItem("cliente_telefono", $("telefono").value.trim()); localStorage.setItem("auto_color", color); iniciar();
   } catch (e) { mostrarError(e.message); $("btnPedir").disabled = false; }
 };
 
@@ -175,7 +179,7 @@ function vehiculoHtml(m) {
   const v = m && m.vehiculo;
   if (!v) return "";
   const placa = v.placa ? ` · Placa <b style="font-size:18px;letter-spacing:1px">${esc(v.placa)}</b>` : "";
-  return `<div class="aviso" style="margin-top:10px">🚦 <b>${esc(m.nombre)}</b> · ${esc(TIPOS_V[v.tipo] || "Vehículo")}${v.modelo ? " " + esc(v.modelo) : ""} · ${esc(v.color)}${placa}<br><span class="sub">Antes de entregarle nada, confirma que el nombre, el vehículo y la placa coinciden.</span></div>`;
+  return `<div class="aviso" style="margin-top:10px">🚦 <b>${esc(m.nombre)}</b> · ${esc(TIPOS_V[v.tipo] || "Vehículo")}${v.modelo ? " " + esc(v.modelo) : ""} · ${esc(v.color)}${placa}${m.telefono ? `<br>Teléfono: <a href="tel:${esc(m.telefono)}" style="font-weight:bold">${esc(m.telefono)}</a>` : ""}<br><span class="sub">Antes de entregarle nada, confirma que el nombre, el vehículo y la placa coinciden.</span></div>`;
 }
 // El PIN es la contraseña de este pedido: el repartidor lo necesita para marcar que llegó. Se muestra solo mientras viene en camino.
 function pinHtml(s) {

@@ -445,12 +445,28 @@ class Estado:
             return self.ajustes()
 
     # ------------------------------------------------------------------ solicitudes
+    @staticmethod
+    def normalizar_telefono(t):
+        """Teléfono a 10 dígitos (acepta +52, espacios y guiones). Vacío si no se dio; error si no tiene forma de teléfono."""
+        crudo = (t or "").strip()
+        if not crudo:
+            return ""
+        if not re.fullmatch(r"[0-9+\-() .]{1,25}", crudo):
+            raise ValueError("El teléfono solo puede llevar números")
+        d = re.sub(r"\D", "", crudo)
+        if len(d) in (12, 13) and d.startswith(("52", "521")):
+            d = d[-10:]
+        if len(d) != 10:
+            raise ValueError("Escribe el teléfono a 10 dígitos")
+        return d
+
     def crear_solicitud(self, nombre, lat, lon, tipo, via="calle", notas="", riesgo=False, padre_id=None,
-                        opcion=None, cantidad=None, lugar="", placa=None, color=None):
+                        opcion=None, cantidad=None, lugar="", placa=None, color=None, telefono=None):
         if tipo not in motor.TIPOS:
             raise ValueError("Tipo de falla no válido")
         if via not in motor.VIAS:
             raise ValueError("Tipo de vía no válido")
+        telefono = self.normalizar_telefono(telefono)
         with self.lock:
             cotizacion = self.cotizar(tipo, lat, lon, opcion, cantidad)       # el precio lo fija el servidor, no el cliente
             vehiculo = None if placa is None and color is None else dict(placa=motor.normalizar_placa(placa), color=motor.validar_color(color))
@@ -465,7 +481,7 @@ class Estado:
                      oferta_expira=None, eta_s=None, calificacion=None, comentario="", padre_id=padre_id, hija_id=None,
                      resultado=None, diagnostico="", cotizacion=cotizacion, vehiculo=vehiculo,
                      pin=f"{secrets.randbelow(10000):04d}", pin_intentos=0, pin_obligatorio=bool(self.config.get("requiere_pin", True)),
-                     lugar=(lugar or "").strip()[:60])
+                     lugar=(lugar or "").strip()[:60], telefono=telefono)
             self.solicitudes[sid] = s
             self.evento("solicitud_creada", sid, tipo=tipo, prioridad=nivel, via=via, padre=padre_id,
                         total=cotizacion["total"] if cotizacion else None)
@@ -505,10 +521,11 @@ class Estado:
         modelo = "" if tipo in motor.SIN_PLACA else motor.validar_modelo(v.get("modelo"))
         return dict(tipo=tipo, color=motor.validar_color(v.get("color")), placa=placa, modelo=modelo)
 
-    def registrar_repartidor(self, nombre, habilidades, bot=False, lat=None, lon=None, prestador="repartidor", vehiculo=None):
+    def registrar_repartidor(self, nombre, habilidades, bot=False, lat=None, lon=None, prestador="repartidor", vehiculo=None, telefono=None):
         if prestador not in motor.PRESTADORES:
             raise ValueError("Tipo de prestador no válido")
         vehiculo = self._vehiculo_repartidor(vehiculo)
+        telefono = self.normalizar_telefono(telefono)
         hab = [h for h in habilidades if h in motor.PRESTADORES[prestador]["permitidas"]]
         if not hab:
             raise ValueError("Elige al menos un servicio que puedas dar")
@@ -516,7 +533,7 @@ class Estado:
             mid = _nuevo_id()
             self.repartidores[mid] = dict(id=mid, nombre=(nombre or motor.PRESTADORES[prestador]["nombre"])[:60], habilidades=hab,
                                        prestador=prestador, bot=bot, estado="fuera", lat=lat, lon=lon, solicitud_id=None,
-                                       servicios=0, _acepta_en=None, _servicio_hasta=None, vehiculo=vehiculo)
+                                       servicios=0, _acepta_en=None, _servicio_hasta=None, vehiculo=vehiculo, telefono=telefono)
             self.evento("prestador_registrado", mid=mid, bot=bot, prestador=prestador)
             return self.repartidores[mid]
 
@@ -656,7 +673,7 @@ class Estado:
                 self._liberar(m, s)
                 hija = self.crear_solicitud(s["nombre"], s["lat"], s["lon"], destino, s["via"],
                                             f"Escalada desde la solicitud {s['id']}. Diagnóstico: {nota[:200] or 'falla mayor'}",
-                                            s["riesgo"], padre_id=s["id"], lugar=s["lugar"],
+                                            s["riesgo"], padre_id=s["id"], lugar=s["lugar"], telefono=s.get("telefono"),
                                             **(dict(placa=s["vehiculo"]["placa"], color=s["vehiculo"]["color"]) if s.get("vehiculo") else {}))
                 s["hija_id"] = hija["id"]
                 self.evento("solicitud_escalada", s["id"], mid, destino=destino, hija=hija["id"], nivel=s["nivel"])
@@ -862,7 +879,8 @@ class Estado:
                     sol["pin"] = s["pin"]            # el PIN solo lo ve el cliente, y solo hasta que el repartidor llega
                 return dict(rol=rol, solicitud=sol,
                             repartidor=dict(nombre=m["nombre"], prestador=m["prestador"], lat=m["lat"], lon=m["lon"],
-                                            habilidades=m["habilidades"], vehiculo=m.get("vehiculo")) if m else None)
+                                            habilidades=m["habilidades"], vehiculo=m.get("vehiculo"),
+                                            telefono=m.get("telefono", "")) if m else None)      # el teléfono se ve solo tras aceptar
             if rol in ("repartidor", "prestador", "mecanico"):         # "mecanico" se acepta solo por compatibilidad
                 m = self.repartidores.get(id_)
                 if not m:
@@ -874,6 +892,7 @@ class Estado:
                 if s and s["estado"] in ("aceptada", "en_sitio") and s["repartidor_id"] == m["id"]:
                     sol["vehiculo_cliente"] = s.get("vehiculo")       # la placa del cliente solo se ve tras aceptar, no en la oferta
                     sol["cliente_nombre"] = s["nombre"]
+                    sol["telefono_cliente"] = s.get("telefono", "")       # solo tras aceptar
                 return dict(rol=rol, repartidor=dict(self._pub_repartidor(m), espera=self._espera(m)), solicitud=sol)
             if rol == "taller":
                 t = self.talleres.get(id_)

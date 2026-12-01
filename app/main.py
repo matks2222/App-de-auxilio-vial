@@ -162,6 +162,7 @@ class NuevaSolicitud(BaseModel):
     lugar: str = Field("", max_length=60)                 # letrero (QR) que escaneó la persona, si vino de uno
     placa: str = Field("", max_length=15)                 # placa del auto del cliente (obligatoria): así el repartidor lo reconoce
     color: str = Field("", max_length=20)                 # color del auto del cliente (obligatorio)
+    telefono: str = Field("", max_length=25)              # para que repartidor y cliente puedan hablarse; se ve solo tras aceptar
 
 
 class Calificacion(BaseModel):
@@ -184,6 +185,7 @@ class NuevoRepartidor(BaseModel):
     nombre: str = Field("", max_length=60)
     habilidades: list[str]
     prestador: str = "repartidor"
+    telefono: str = Field("", max_length=25)
 
 
 class Turno(BaseModel):
@@ -382,7 +384,7 @@ async def crear_solicitud(d: NuevaSolicitud, request: Request):
     if seguridad.modo_publico() and not seguridad.limitador.permitir("pedido:" + seguridad.ip_cliente(request), seguridad.limite_pedidos_hora(), 3600):
         raise HTTPException(429, "Hiciste varios pedidos seguidos desde esta conexión. Si es una emergencia, llámanos.")
     s = corre(estado.crear_solicitud, " ".join(d.nombre.split()), d.lat, d.lon, d.tipo, d.via, d.notas, d.riesgo,
-              opcion=d.opcion, cantidad=d.cantidad, lugar=d.lugar, placa=d.placa, color=d.color)
+              opcion=d.opcion, cantidad=d.cantidad, lugar=d.lugar, placa=d.placa, color=d.color, telefono=d.telefono)
     await notificar()
     return dict(id=s["id"], prioridad=s["prioridad"], cotizacion=s["cotizacion"])
 
@@ -416,7 +418,7 @@ async def crear_repartidor(d: NuevoRepartidor, request: Request):
         raise HTTPException(400, "Escribe tu nombre completo")
     if d.vehiculo is None:
         raise HTTPException(400, "Registra tu vehículo: tipo, marca y modelo, color y placa")
-    m = corre(estado.registrar_repartidor, " ".join(d.nombre.split()), habilidades, prestador=d.prestador, vehiculo=d.vehiculo.model_dump())
+    m = corre(estado.registrar_repartidor, " ".join(d.nombre.split()), habilidades, prestador=d.prestador, vehiculo=d.vehiculo.model_dump(), telefono=d.telefono)
     registro_hecho(request)
     return dict(id=m["id"])
 

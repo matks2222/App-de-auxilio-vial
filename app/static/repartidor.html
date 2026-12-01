@@ -1,7 +1,7 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Repartidor</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
-<link rel="stylesheet" href="/static/estilo.css?v=15"></head><body>
+<link rel="stylesheet" href="/static/estilo.css?v=16"></head><body>
 <header><h1>Repartidor de auxilio vial</h1><a href="/">Inicio</a></header>
 <div id="mapa"></div>
 <div id="leyenda" class="sub" style="padding:4px 12px"></div>
@@ -9,6 +9,7 @@
 <div id="registro" class="tarjeta" style="display:none">
   <h2>Regístrate</h2>
   <label for="nombre">Tu nombre completo (lo verá el cliente)</label><input id="nombre" maxlength="60" placeholder="Nombre y apellido" autocomplete="name">
+  <label for="telefono">Tu teléfono (lo verá el cliente solo cuando aceptes su pedido)</label><input id="telefono" type="tel" inputmode="tel" maxlength="20" placeholder="10 dígitos" autocomplete="tel">
   <div id="bloqueVehiculo">
     <label for="vTipo">Tu vehículo</label><select id="vTipo"></select>
     <div id="bloqueModelo"><label for="vModelo">Marca y modelo</label><input id="vModelo" maxlength="30" autocomplete="off" placeholder="Ej. Italika FT150"></div>
@@ -41,7 +42,7 @@
 <div class="pie">La app no procesa pagos: cobra exactamente lo que vio el cliente. Si la situación es peligrosa, no te detengas y llama al 911.</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-<script src="/static/comun.js?v=15"></script>
+<script src="/static/comun.js?v=16"></script>
 <script>
 const mapa = crearMapa("mapa");
 const $ = (id) => document.getElementById(id);
@@ -72,8 +73,9 @@ api("/api/config").then((c) => {
 $("btnRegistro").onclick = async () => {
   const hab = [...document.querySelectorAll("#habilidades input:checked")].map((i) => i.value);
   if ($("nombre").value.trim().replace(/\s+/g, " ").length < 2) { $("errorReg").textContent = "Escribe tu nombre completo: el cliente lo verá para saber quién llega."; $("errorReg").style.display = "block"; return; }
+  if ($("telefono").value.replace(/\D/g, "").replace(/^(521?)(?=\d{10}$)/, "").length !== 10) { $("errorReg").textContent = "Escribe tu teléfono a 10 dígitos: el cliente podrá llamarte si hace falta."; $("errorReg").style.display = "block"; return; }
   try {
-    const r = await api("/api/repartidores", "POST", { ...datosReto({ bloque: "repReto", pregunta: "repRetoPregunta", respuesta: "repRetoResp" }), codigo: $("codigo").value, nombre: $("nombre").value, habilidades: hab, prestador: $("prestador").value,
+    const r = await api("/api/repartidores", "POST", { ...datosReto({ bloque: "repReto", pregunta: "repRetoPregunta", respuesta: "repRetoResp" }), codigo: $("codigo").value, nombre: $("nombre").value, telefono: $("telefono").value, habilidades: hab, prestador: $("prestador").value,
       vehiculo: { tipo: $("vTipo").value, color: $("vColor").value, placa: $("vPlaca").value, modelo: $("vModelo").value } });
     mid = r.id; localStorage.setItem("mid", mid); arrancar();
   } catch (e) { pedirReto(e, { bloque: "repReto", pregunta: "repRetoPregunta", respuesta: "repRetoResp" }); $("errorReg").textContent = e.message; $("errorReg").style.display = "block"; }
@@ -170,7 +172,7 @@ function pintar(snap) {
     }
     $("trabajo").style.display = "block";
     const vc = s.vehiculo_cliente;
-    const autoCliente = vc ? `<div class="aviso" style="font-size:16px">👤 Cliente: <b>${esc(s.cliente_nombre || "")}</b><br>🚗 Busca un auto <b>${esc(vc.color)}</b> con placa <b style="font-size:20px;letter-spacing:2px">${esc(vc.placa)}</b><br><span class="sub">Confirma que la placa y el nombre coinciden antes de entregar nada.</span></div>` : "";
+    const autoCliente = vc ? `<div class="aviso" style="font-size:16px">👤 Cliente: <b>${esc(s.cliente_nombre || "")}</b><br>🚗 Busca un auto <b>${esc(vc.color)}</b> con placa <b style="font-size:20px;letter-spacing:2px">${esc(vc.placa)}</b>${s.telefono_cliente ? `<br>Teléfono: <a href="tel:${esc(s.telefono_cliente)}" style="font-weight:bold">${esc(s.telefono_cliente)}</a>` : ""}<br><span class="sub">Confirma que la placa y el nombre coinciden antes de entregar nada.</span></div>` : "";
     $("trabajo").innerHTML = `<h2>${enSitio ? "Atendiendo" : "Ve hacia el cliente"}</h2>
       ${autoCliente}
       <div class="estado">${esc(s.tipo_texto)}</div>

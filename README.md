@@ -190,7 +190,7 @@ prototipo a internet y, como no tiene autenticación, úsalo solo un rato y con 
 - `render.yaml`: configuración para publicar en Render.
 - `app/main.py`: servidor FastAPI, WebSocket, enlaces cortos `/q/código`, imágenes QR y rutas de las páginas.
 - `app/static/`: páginas del cliente, el repartidor, el taller, los QR (`qr.html`), el letrero imprimible (`letrero.html`), las cuentas (`negocio.html`) y el panel (Leaflet con OpenStreetMap).
-- `tests/`: 114 pruebas automáticas (`python -m pytest tests -q`).
+- `tests/`: 117 pruebas automáticas (`python -m pytest tests -q`).
 
 Los eventos de la tabla `eventos` (en `despacho.db`) sirven para calibrar después el simulador con datos reales.
 
@@ -213,6 +213,12 @@ Por omisión el tiempo de llegada usa la fórmula (línea recta × rodeo ÷ velo
 - Nunca hace esperar a la pantalla: contesta con la fórmula y la consulta se hace en segundo plano; se guarda 45 s y se reutiliza si el repartidor casi no se movió. Si el servicio falla, usa la fórmula.
 - **No se usa Google Maps a propósito**: las condiciones de Google para la Routes API prohíben usar sus resultados junto con un mapa que no sea de Google (esta app usa OpenStreetMap/Leaflet). Para usar Google habría que cambiar también el mapa a Google Maps.
 - Probado con respuestas simuladas, no contra el servicio real: revisa en su página los límites vigentes de tu plan.
+
+## Teléfono del cliente y del repartidor (v17)
+
+- El cliente escribe su teléfono al pedir ayuda y el repartidor al registrarse (10 dígitos; se aceptan espacios, guiones y +52).
+- Cada uno ve el teléfono del otro **solo después de que el repartidor acepta el pedido**, con un enlace para llamar. En la oferta, en el panel y en las cuentas no aparece.
+- Se guarda en memoria junto con el pedido o el repartidor, igual que el resto de sus datos.
 
 ## Modelo de IA para el tiempo de llegada (v14)
 

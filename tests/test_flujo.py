@@ -1445,3 +1445,41 @@ def test_el_entrenamiento_con_datos_reales_lee_la_tabla_de_viajes(tmp_path):
     con.close()
     assert len(entrenar_eta.desde_db(str(bd))) == 1 and len(entrenar_eta.desde_db(str(bd), con_simulados=True)) == 2
     assert len(entrenar_eta.generar_simulado(50)) == 50
+
+
+# ------------------------------------------------------------------ v16: teléfono de cliente y repartidor
+def test_el_telefono_se_normaliza_y_se_valida(est):
+    n = est.normalizar_telefono
+    assert n("55 1234-5678") == "5512345678" and n("+52 (55) 1234 5678") == "5512345678" and n("") == "" and n(None) == ""
+    for malo in ("12345", "abcdefghij", "55123456789012"):
+        with pytest.raises(ValueError):
+            n(malo)
+
+
+def test_los_telefonos_se_ven_solo_despues_de_aceptar(est):
+    m = mec(est, "Luis", ("paso_de_corriente",), km=(2, 0))
+    est.repartidores[m["id"]]["telefono"] = est.normalizar_telefono("55 9876 5432")
+    s = sol(est)
+    est.solicitudes[s["id"]]["telefono"] = est.normalizar_telefono("55 1111 2222")
+    est.paso_despacho()
+    vista_oferta = est.snapshot("repartidor", m["id"])["solicitud"]
+    assert vista_oferta is not None and "telefono_cliente" not in vista_oferta and "1111" not in str(vista_oferta)   # en la oferta no se ve
+    assert "9876" not in str(est.snapshot("cliente", s["id"]))                                  # el cliente aún no ve el del repartidor
+    est.responder_oferta(m["id"], s["id"], True)
+    assert est.snapshot("repartidor", m["id"])["solicitud"]["telefono_cliente"] == "5511112222"
+    assert est.snapshot("cliente", s["id"])["repartidor"]["telefono"] == "5598765432"
+    assert "1111" not in str(est.panel()) and "9876" not in str(est.panel())                      # el panel no los expone
+
+
+def test_la_api_acepta_telefono_y_rechaza_uno_invalido(monkeypatch):
+    monkeypatch.delenv("ADMIN_PASSWORD", raising=False)
+    monkeypatch.delenv("CODIGO_COLABORADORES", raising=False)
+    c = TestClient(app)
+    base = {"nombre": "Luis Pérez", "habilidades": ["aire_llantas"], "vehiculo": VEH}
+    assert c.post("/api/repartidores", json={**base, "telefono": "55 1234 5678"}).status_code == 200
+    mal = c.post("/api/repartidores", json={**base, "telefono": "123"})
+    assert mal.status_code == 400 and "10 dígitos" in str(mal.json()["detail"])
+    la, lo = punto(0, 0)
+    sol = {"lat": la, "lon": lo, "tipo": "paso_de_corriente", **AUTO}
+    assert c.post("/api/solicitudes", json={**sol, "telefono": "55 1234 5678"}).status_code == 200
+    assert c.post("/api/solicitudes", json={**sol, "telefono": "hola"}).status_code == 400
